@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Car Transition Calculator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>
+        body { background-color: #111827; color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        input[type="range"] { accent-color: #3b82f6; }
+        .card { background-color: #1f2937; border: 1px solid #374151; }
+        /* Custom scrollbar for horizontal scrolling */
+        ::-webkit-scrollbar { height: 10px; }
+        ::-webkit-scrollbar-track { background: #1f2937; border-radius: 5px; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 5px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+    </style>
+</head>
+<body class="p-4 md:p-8 w-full max-w-full" x-data="calculator()">
+    <div class="mb-8 flex justify-between items-end">
+        <div>
+            <h1 class="text-3xl font-bold mb-2">The Mazda Decision</h1>
+            <p class="text-gray-400">Target: Keep it under $600/month.</p>
+        </div>
+        <button @click="addColumn()" class="bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-4 rounded-lg shadow transition">
+            + Add Another Car
+        </button>
+    </div>
+
+    <!-- Global Toggles -->
+    <div class="card rounded-xl p-6 mb-8 flex flex-wrap gap-6 items-center">
+        <div>
+            <label class="block text-sm font-medium text-gray-400 mb-2">Purchase State (Sales Tax)</label>
+            <select x-model="global.salesTaxState" class="bg-gray-800 border border-gray-700 rounded-lg p-2 text-white w-48">
+                <option value="ME">Maine (5.5%)</option>
+                <option value="NY">New York (8.875%)</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-400 mb-2">Registration State (Fees)</label>
+            <select x-model="global.regState" class="bg-gray-800 border border-gray-700 rounded-lg p-2 text-white w-48">
+                <option value="ME">Maine (Excise Tax)</option>
+                <option value="NY">New York (Weight-based)</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-400 mb-2">Insurance Est. ($/mo)</label>
+            <input type="number" x-model.number="global.insurance" class="bg-gray-800 border border-gray-700 rounded-lg p-2 text-white w-32">
+        </div>
+    </div>
+
+    <!-- Columns Container -->
+    <div class="flex flex-nowrap overflow-x-auto gap-6 pb-6 items-stretch w-full">
+        <template x-for="(col, index) in columns" :key="col.id">
+            <div class="card rounded-xl p-6 flex flex-col min-w-[360px] w-[360px] shrink-0 relative">
+                
+                <!-- Remove Button (Only for added cars) -->
+                <button x-show="!col.isBuyout" @click="removeColumn(col.id)" class="absolute top-4 right-4 text-gray-500 hover:text-red-400">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+
+                <!-- Header -->
+                <div class="mb-6">
+                    <template x-if="col.isBuyout">
+                        <h2 class="text-2xl font-semibold text-blue-400" x-text="col.name"></h2>
+                    </template>
+                    <template x-if="!col.isBuyout">
+                        <input type="text" x-model="col.name" class="text-2xl font-semibold text-green-400 bg-transparent border-b border-transparent hover:border-gray-600 focus:border-green-400 focus:outline-none w-full pb-1 transition">
+                    </template>
+                </div>
+                
+                <!-- Inputs -->
+                <div class="space-y-4 flex-grow">
+                    
+                    <!-- Financing Toggle -->
+                    <template x-if="!col.isBuyout">
+                        <div class="flex gap-4 mb-4">
+                            <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                                <input type="radio" x-model="col.financing" value="lease" @change="handleFinancingChange(col)"> Lease
+                            </label>
+                            <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                                <input type="radio" x-model="col.financing" value="finance" @change="handleFinancingChange(col)"> Finance
+                            </label>
+                        </div>
+                    </template>
+
+                    <!-- Price -->
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <label class="text-sm font-medium text-gray-400" x-text="col.isBuyout ? 'Buyout Price' : 'Vehicle MSRP / Sale Price'"></label>
+                            <span x-text="formatCurrency(col.price)"></span>
+                        </div>
+                        <input type="range" x-model.number="col.price" :min="col.isBuyout ? 20000 : 25000" :max="col.isBuyout ? 28000 : 75000" step="100" class="w-full">
+                    </div>
+                    
+                    <!-- Rebates (Only for new cars) -->
+                    <template x-if="!col.isBuyout">
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <label class="text-sm font-medium text-gray-400">Rebates & Discounts</label>
+                                <span class="text-green-400" x-text="'-' + formatCurrency(col.rebates)"></span>
+                            </div>
+                            <input type="range" x-model.number="col.rebates" min="0" max="15000" step="500" class="w-full">
+                        </div>
+                    </template>
+                    
+                    <!-- Down Payment -->
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <label class="text-sm font-medium text-gray-400">Down Payment</label>
+                            <span x-text="formatCurrency(col.down)"></span>
+                        </div>
+                        <input type="range" x-model.number="col.down" min="0" max="15000" step="500" class="w-full">
+                    </div>
+
+                    <!-- Term -->
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <label class="text-sm font-medium text-gray-400">Term (Months)</label>
+                            <span x-text="col.term"></span>
+                        </div>
+                        <input type="range" x-model.number="col.term" min="24" max="72" step="12" class="w-full">
+                    </div>
+
+                    <!-- Rate & Type -->
+                    <div class="mb-4">
+                        <div class="flex justify-between mb-1 items-center">
+                            <select x-model="col.rateType" @change="handleRateTypeChange(col)" class="bg-gray-800 border border-gray-700 rounded text-sm text-gray-400 p-1 outline-none">
+                                <template x-if="col.isBuyout || col.financing === 'finance'">
+                                    <option value="apr">APR (%)</option>
+                                    <option value="ir">Interest Rate (%)</option>
+                                </template>
+                                <template x-if="!col.isBuyout && col.financing === 'lease'">
+                                    <option value="apr">APR Equivalent (%)</option>
+                                    <option value="mf">Money Factor</option>
+                                </template>
+                            </select>
+                            <span class="font-medium" x-text="formatRate(col)"></span>
+                        </div>
+                        
+                        <input type="range" x-model.number="col.rate" 
+                            :min="(!col.isBuyout && col.financing === 'lease' && col.rateType === 'mf') ? 0.0001 : 0" 
+                            :max="(!col.isBuyout && col.financing === 'lease' && col.rateType === 'mf') ? 0.0050 : 15" 
+                            :step="(!col.isBuyout && col.financing === 'lease' && col.rateType === 'mf') ? 0.0001 : 0.1" 
+                            class="w-full">
+                        
+                        <div x-show="col.rateType === 'ir'" class="mt-3">
+                            <div class="flex justify-between mb-1">
+                                <label class="text-sm font-medium text-gray-500">Loan & Doc Fees</label>
+                                <span class="text-gray-400" x-text="formatCurrency(col.fees)"></span>
+                            </div>
+                            <input type="range" x-model.number="col.fees" min="0" max="2000" step="50" class="w-full">
+                        </div>
+                    </div>
+
+                    <!-- Residual (Lease Only) -->
+                    <template x-if="!col.isBuyout">
+                        <div :class="{'opacity-30 pointer-events-none': col.financing !== 'lease'}">
+                            <div class="flex justify-between mb-1">
+                                <label class="text-sm font-medium text-gray-400">Residual Value (%)</label>
+                                <span x-text="col.residual + '%'"></span>
+                            </div>
+                            <input type="range" x-model.number="col.residual" min="40" max="75" step="1" class="w-full">
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Results Section -->
+                <div class="mt-8 pt-6 border-t border-gray-700">
+                    <div class="flex justify-between mb-4 text-gray-300">
+                        <span>Day 1 Upfront Cash</span>
+                        <span class="font-semibold" x-text="formatCurrency(getResults(col).upfront)"></span>
+                    </div>
+                    <div class="text-gray-400 text-sm mb-1">Monthly Payment (Car)</div>
+                    <div class="text-4xl font-bold mb-4" x-text="formatCurrency(getResults(col).monthly)"></div>
+                    
+                    <div class="text-gray-400 text-sm mb-1">True Monthly (with Insurance)</div>
+                    <div class="text-2xl font-semibold mb-6 text-gray-300" x-text="formatCurrency(getResults(col).trueMonthly)"></div>
+
+                    <div class="p-4 bg-gray-800 rounded-lg mb-4">
+                        <div class="text-gray-400 text-xs uppercase tracking-wide mb-2">End of Year 3 Position</div>
+                        <template x-if="getResults(col).equityText">
+                            <div class="text-center py-2 text-gray-400" x-text="getResults(col).equityText"></div>
+                        </template>
+                        <template x-if="!getResults(col).equityText">
+                            <div>
+                                <div class="flex justify-between text-sm mb-1"><span>Est. Car Value</span><span x-text="formatCurrency(getResults(col).estValue)"></span></div>
+                                <div class="flex justify-between text-sm mb-1"><span>Remaining Balance</span><span class="text-red-400" x-text="'-' + formatCurrency(getResults(col).remain)"></span></div>
+                                <div class="flex justify-between font-bold pt-2 mt-2 border-t border-gray-700">
+                                    <span>Net Equity</span>
+                                    <span :class="getResults(col).equity >= 0 ? 'text-green-400' : 'text-red-400'" x-text="formatCurrency(getResults(col).equity)"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="text-gray-400 text-sm mb-1">Total Cash Outflow (3 Years)</div>
+                    <div class="text-xl font-medium" x-text="formatCurrency(getResults(col).tco)"></div>
+                    <p class="text-xs text-gray-500 mt-2">Includes down payment, monthly payments, insurance, taxes, and <span x-text="formatCurrency(getResults(col).regTotal)"></span> for 36 months of registration.</p>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('calculator', () => ({
+                global: {
+                    salesTaxState: 'NY',
+                    regState: 'ME',
+                    insurance: 400,
+                    cx90OrigMSRP: 42000
+                },
+                columns: [
+                    {
+                        id: 1,
+                        isBuyout: true,
+                        name: 'Buyout CX-90',
+                        price: 24500,
+                        down: 0,
+                        term: 48,
+                        rateType: 'apr',
+                        rate: 6.5,
+                        fees: 500
+                    },
+                    {
+                        id: 2,
+                        isBuyout: false,
+                        name: 'New CX-50',
+                        financing: 'lease',
+                        price: 35000,
+                        rebates: 0,
+                        down: 2000,
+                        term: 36,
+                        rateType: 'apr',
+                        rate: 4.9,
+                        residual: 60,
+                        fees: 500
+                    }
+                ],
+                addColumn() {
+                    const newId = Date.now();
+                    this.columns.push({
+                        id: newId,
+                        isBuyout: false,
+                        name: 'New Car ' + (this.columns.length),
+                        financing: 'lease',
+                        price: 35000,
+                        rebates: 0,
+                        down: 2000,
+                        term: 36,
+                        rateType: 'apr',
+                        rate: 4.9,
+                        residual: 60,
+                        fees: 500
+                    });
+                    // Scroll right after adding
+                    setTimeout(() => {
+                        const container = document.querySelector('.overflow-x-auto');
+                        container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+                    }, 50);
+                },
+                removeColumn(id) {
+                    this.columns = this.columns.filter(c => c.id !== id);
+                },
+                handleFinancingChange(col) {
+                    // Reset rate type appropriately if switching between lease and finance
+                    if (col.financing === 'finance' && col.rateType === 'mf') {
+                        col.rateType = 'apr';
+                        col.rate = 4.9;
+                    }
+                },
+                handleRateTypeChange(col) {
+                    if (col.rateType === 'mf') {
+                        if (col.rate > 0.01) col.rate = 0.0020;
+                    } else {
+                        if (col.rate < 0.1) col.rate = 4.9;
+                    }
+                },
+                formatCurrency(num) {
+                    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(num);
+                },
+                formatRate(col) {
+                    if (col.rateType === 'mf') return Number(col.rate).toFixed(4);
+                    return Number(col.rate).toFixed(1) + '%';
+                },
+                calculateMEExcise(msrp, ageBase) {
+                    const rates = [0.024, 0.0175, 0.0135, 0.010, 0.0065, 0.004];
+                    let y1Rate = rates[Math.min(ageBase - 1, 5)];
+                    let y2Rate = rates[Math.min(ageBase, 5)];
+                    let y3Rate = rates[Math.min(ageBase + 1, 5)];
+                    return (msrp * y1Rate) + (msrp * y2Rate) + (msrp * y3Rate);
+                },
+                calculatePMT(rate, nper, pv) {
+                    if (rate === 0) return pv / nper;
+                    return (pv * rate * Math.pow(1 + rate, nper)) / (Math.pow(1 + rate, nper) - 1);
+                },
+                calculateBalance(rate, nper, pmt, pv) {
+                    if (rate === 0) return Math.max(0, pv - (pmt * Math.min(nper, 36)));
+                    let periods = Math.min(nper, 36);
+                    let bal = (pv * Math.pow(1 + rate, periods)) - (pmt * (Math.pow(1 + rate, periods) - 1) / rate);
+                    return Math.max(0, bal);
+                },
+                getResults(col) {
+                    const taxRate = this.global.salesTaxState === 'ME' ? 0.055 : 0.08875;
+                    const insurance = Number(this.global.insurance) || 0;
+                    
+                    let res = {
+                        upfront: 0,
+                        monthly: 0,
+                        trueMonthly: 0,
+                        estValue: 0,
+                        remain: 0,
+                        equity: 0,
+                        tco: 0,
+                        regTotal: 0,
+                        y1Reg: 0,
+                        equityText: ''
+                    };
+
+                    if (col.isBuyout) {
+                        if (this.global.regState === 'ME') {
+                            res.y1Reg = (this.global.cx90OrigMSRP * 0.010) + 35;
+                            res.regTotal = this.calculateMEExcise(this.global.cx90OrigMSRP, 4) + (35 * 3);
+                        } else {
+                            res.y1Reg = 70;
+                            res.regTotal = 140 * 1.5;
+                        }
+
+                        const bTaxAmount = col.price * taxRate;
+                        let loanAmount = Number(col.price) + bTaxAmount - Number(col.down);
+                        if (col.rateType === 'ir') loanAmount += Number(col.fees);
+                        
+                        const monthlyRate = Number(col.rate) / 100 / 12;
+                        res.monthly = this.calculatePMT(monthlyRate, col.term, loanAmount);
+                        res.tco = Number(col.down) + (res.monthly * 36) + (insurance * 36) + res.regTotal;
+                        res.upfront = Number(col.down) + res.y1Reg;
+                        
+                        res.estValue = this.global.cx90OrigMSRP * 0.40;
+                        res.remain = this.calculateBalance(monthlyRate, col.term, res.monthly, loanAmount);
+                        res.equity = res.estValue - res.remain;
+                    } else {
+                        if (this.global.regState === 'ME') {
+                            res.y1Reg = (col.price * 0.024) + 35;
+                            res.regTotal = this.calculateMEExcise(col.price, 1) + (35 * 3);
+                        } else {
+                            res.y1Reg = 56.50;
+                            res.regTotal = 56.50 * 1.5;
+                        }
+
+                        const nResidualValue = col.price * (col.residual / 100);
+
+                        if (col.financing === 'finance') {
+                            const nTaxAmount = col.price * taxRate;
+                            let loanAmount = Number(col.price) + nTaxAmount - Number(col.down) - Number(col.rebates);
+                            if (col.rateType === 'ir') loanAmount += Number(col.fees);
+
+                            const monthlyRate = Number(col.rate) / 100 / 12;
+                            res.monthly = this.calculatePMT(monthlyRate, col.term, loanAmount);
+                            res.tco = Number(col.down) + (res.monthly * 36) + (insurance * 36) + res.regTotal;
+                            
+                            res.estValue = nResidualValue; // Assume value follows residual
+                            res.remain = this.calculateBalance(monthlyRate, col.term, res.monthly, loanAmount);
+                            res.equity = res.estValue - res.remain;
+                        } else {
+                            const capCost = col.price - col.down - Number(col.rebates);
+                            let moneyFactor = col.rateType === 'mf' ? Number(col.rate) : (Number(col.rate) / 2400);
+                            
+                            const depreciation = (capCost - nResidualValue) / col.term;
+                            const financeCharge = (capCost + nResidualValue) * moneyFactor;
+                            const baseMonthly = depreciation + financeCharge;
+                            
+                            res.monthly = baseMonthly * (1 + taxRate);
+                            res.tco = Number(col.down) + (res.monthly * 36) + (insurance * 36) + res.regTotal;
+                            
+                            res.equityText = "Hand keys back";
+                        }
+                        res.upfront = Number(col.down) + res.y1Reg;
+                    }
+
+                    res.trueMonthly = res.monthly + insurance;
+                    return res;
+                }
+            }));
+        });
+    </script>
+</body>
+</html>
